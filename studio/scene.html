@@ -1,0 +1,116 @@
+<!doctype html><meta charset="utf-8"><title>Lumbra studio</title>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const SIZE = 1200, TAU = Math.PI * 2;
+const gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+gl.setSize(SIZE * 2, SIZE * 2, false);
+gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
+gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
+
+// Light room: soft boxes that give the metal its long highlights.
+const room = new T.Scene();
+const box = (w, h, d, x, y, z, color, power) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(power), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
+const shell = new T.Mesh(new T.SphereGeometry(20, 48, 24), new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }));
+{ const p = shell.geometry.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const t = T.MathUtils.smoothstep(p.getY(i), -9, 12), k = .06 + t * .62; c.push(k * 1.04, k, k * .96); } shell.geometry.setAttribute("color", new T.Float32BufferAttribute(c, 3)); }
+room.add(shell);
+box(12, 7, .1, 0, 13, 3, "#fff", 7); box(3, 13, .1, -13, 3, 5, "#fff", 8); box(2, 12, .1, 13, 1, 3, "#ffd2a6", 6); box(9, 2, .1, 3, -3, 14, "#fff", 2.4); box(6, 5, .1, -4, 7, -13, "#fff", 4);
+box(5, 12, .1, 7, 2, 12, "#100b08", 1); box(9, 3, .1, -3, -9, 8, "#1a0d06", 1);
+const env = new T.PMREMGenerator(gl).fromScene(room, .015).texture;
+
+const mat = (color, o = {}) => new T.MeshPhysicalMaterial({ color, metalness: 1, roughness: .14, ...o });
+const chrome = mat("#f2efec", { roughness: .07 });
+const satin = mat("#d9d5d1", { roughness: .3 });
+const copper = mat("#ff7a24", { roughness: .17 });
+const lacquer = mat("#ff5200", { metalness: 0, roughness: .22, clearcoat: 1, clearcoatRoughness: .04 });
+const black = mat("#17110e", { metalness: .35, roughness: .28, clearcoat: 1, clearcoatRoughness: .08 });
+const mesh = (g, m, parent, p = [0, 0, 0], r = [0, 0, 0]) => { const o = new T.Mesh(g, m); o.position.set(...p); o.rotation.set(...r); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
+const lathe = (pts) => new T.LatheGeometry(pts.map(([x, y]) => new T.Vector2(x, y)), 160);
+const disc = (r, h, b = .06) => { const pts = [[0, -h / 2], [r - b, -h / 2]]; for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push([r - b + Math.sin(a) * b, -h / 2 + b - Math.cos(a) * b]); } for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push([r - b + Math.cos(a) * b, h / 2 - b + Math.sin(a) * b]); } pts.push([0, h / 2]); return lathe(pts); };
+
+// The Lumbra mark: a crescent cradling a small sun.
+function mark(size, depth, bevel = .03) {
+  const R = 1, r = .74, cx = .26, cy = .26, pts = [], d = Math.hypot(cx, cy), base = Math.atan2(cy, cx);
+  const a = Math.acos((R * R + d * d - r * r) / (2 * R * d)), b = Math.acos((d * d + r * r - R * R) / (2 * d * r));
+  for (let i = 0; i <= 90; i++) { const t = base + a + (TAU - 2 * a) * i / 90; pts.push(new T.Vector2(Math.cos(t) * R, Math.sin(t) * R)); }
+  for (let i = 0; i <= 90; i++) { const t = base - (Math.PI - b) - (TAU - 2 * (Math.PI - b)) * i / 90; pts.push(new T.Vector2(cx + Math.cos(t) * r, cy + Math.sin(t) * r)); }
+  const sun = new T.Shape(); sun.absarc(.34, .34, .33, 0, TAU);
+  const g = new T.ExtrudeGeometry([new T.Shape(pts), sun], { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 6, curveSegments: 80 });
+  g.scale(size, size, 1); return g;
+}
+function coin(body, face, rim) {
+  const g = new T.Group(), s = new T.Group(); g.add(s);
+  mesh(disc(1.5, .3, .05), body, s); mesh(new T.TorusGeometry(1.4, .055, 24, 160), rim, s, [0, .15, 0], [Math.PI / 2, 0, 0]);
+  for (let i = 0; i < 110; i++) { const a = i / 110 * TAU; mesh(new T.CylinderGeometry(.022, .022, .2, 8), rim, s, [Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5]); }
+  mesh(mark(.78, .07), face, s, [0, .14, 0], [-Math.PI / 2, 0, 0]);
+  s.rotation.x = Math.PI / 2; return g;
+}
+const link = (m) => { const c = new T.CurvePath(), w = .62, h = .75; const pts = []; for (let i = 0; i < 160; i++) { const t = i / 160; let x, y; const per = 4 * h + TAU * w, s = t * per; if (s < 2 * h) { x = w; y = -h + s; } else if (s < 2 * h + Math.PI * w) { const a = (s - 2 * h) / w; x = Math.cos(a) * w; y = h + Math.sin(a) * w; } else if (s < 4 * h + Math.PI * w) { x = -w; y = h - (s - 2 * h - Math.PI * w); } else { const a = Math.PI + (s - 4 * h - Math.PI * w) / w; x = Math.cos(a) * w; y = -h + Math.sin(a) * w; } pts.push(new T.Vector3(x, y, 0)); } return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 320, .25, 40, true), m); };
+
+const art = {
+  orbit(g) {
+    mesh(new T.SphereGeometry(.98, 128, 96), lacquer, g);
+    const ring = (r, t, w, m, rot) => { const pts = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU; const c = Math.cos(a), s = Math.sin(a), q = 4; const k = (Math.abs(c) ** q + Math.abs(s) ** q) ** (-1 / q); pts.push([r + c * k * t, s * k * w]); } mesh(lathe(pts), m, g, [0, 0, 0], rot); };
+    ring(2.72, .1, .3, chrome, [1.12, 0, .42]); ring(2.2, .09, .24, copper, [.35, 0, -.78]); ring(1.68, .08, .19, black, [1.75, .2, .95]);
+    mesh(new T.SphereGeometry(.2, 64, 48), chrome, g, [2.32, 1.62, .9]); mesh(new T.SphereGeometry(.13, 64, 48), lacquer, g, [-2.35, -1.5, 1.2]);
+  },
+  coins(g) {
+    const a = coin(chrome, copper, satin), b = coin(copper, copper, copper), c = coin(black, copper, black);
+    a.position.set(.35, .35, 1); a.rotation.set(-.1, -.5, .16); b.position.set(-.75, -.1, -.1); b.rotation.set(-.12, -.62, .1); c.position.set(-1.65, -.6, -1.1); c.rotation.set(-.14, -.72, .06); g.add(c, b, a); g.scale.setScalar(1.14);
+  },
+  links(g) {
+    [[chrome, -1.45, 0], [lacquer, 0, Math.PI / 2], [black, 1.45, 0]].forEach(([m, y, r]) => { const l = link(m); l.castShadow = l.receiveShadow = true; l.position.y = y * 1.12; l.rotation.y = r + .5; g.add(l); });
+    g.rotation.set(.15, .1, -.72); g.scale.setScalar(1.06);
+  },
+  dial(g) {
+    const d = new T.Group(); g.add(d); d.rotation.set(Math.PI / 2 - .42, 0, .5);
+    mesh(disc(2.6, .5, .16), chrome, d); mesh(disc(2.28, .3, .08), black, d, [0, .2, 0]);
+    for (let i = 0; i < 60; i++) { const big = i % 5 === 0, a = i / 60 * TAU, o = mesh(new RoundedBoxGeometry(big ? .07 : .035, .04, big ? .34 : .19, 3, .015), big ? lacquer : satin, d, [Math.sin(a) * (big ? 1.98 : 2.05), .36, Math.cos(a) * (big ? 1.98 : 2.05)]); o.rotation.y = a; }
+    mesh(disc(1.5, .34, .1), copper, d, [0, .45, 0]); mesh(disc(1.06, .9, .14), chrome, d, [0, .8, 0]);
+    for (let i = 0; i < 44; i++) { const a = i / 44 * TAU; mesh(new T.CapsuleGeometry(.045, .56, 8, 16), chrome, d, [Math.cos(a) * 1.06, .78, Math.sin(a) * 1.06]); }
+    mesh(mark(.56, .05), lacquer, d, [0, 1.24, 0], [-Math.PI / 2, 0, 0]);
+  },
+  plate(g) {
+    const p = new T.Group(); g.add(p); p.rotation.set(-.42, .55, .16);
+    const slab = (m, z, x, y) => mesh(new RoundedBoxGeometry(3.5, 4.5, .22, 10, .1), m, p, [x, y, z]);
+    slab(black, -.5, -.28, -.2); slab(satin, 0, 0, 0);
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 2; c++) { const w = [1.1, .86, 1.24][(r + c * 2) % 3]; mesh(new T.CapsuleGeometry(.14, w - .28, 12, 32), (r * 2 + c) % 5 === 1 ? lacquer : copper, p, [-.78 + c * 1.56 - (1.24 - w) / 2, 1.62 - r * .64, .13], [0, 0, Math.PI / 2]); }
+  },
+  ribbon(g) {
+    const pts = []; for (let i = 0; i <= 260; i++) { const t = i / 260, a = t * TAU * 3.15; const amp = 1.25 - t * .75; pts.push(new T.Vector3(-2.5 + t * 4.6 + Math.sin(a) * .62, Math.cos(a + .4) * amp + t * .3 - .1, Math.sin(a * .5) * .55)); }
+    const c = new T.CatmullRomCurve3(pts); mesh(new T.TubeGeometry(c, 700, .2, 40), lacquer, g); for (const e of [0, 1]) mesh(new T.SphereGeometry(.2, 48, 32), lacquer, g, c.getPoint(e).toArray());
+    mesh(disc(.42, .2, .06), chrome, g, [2.35, -1.15, .3], [1.1, 0, -.3]); g.rotation.z = .1;
+  },
+  steps(g) {
+    const s = new T.Group(); g.add(s); s.rotation.set(.42, -.5, 0);
+    [[black, .6], [satin, 1.3], [copper, 2], [chrome, 2.7]].forEach(([m, h, ], i) => mesh(disc(.82, h, .1), m, s, [-1.95 + i * 1.3, h / 2 - 1.9, i % 2 ? -.35 : .35]));
+    mesh(new T.SphereGeometry(.58, 96, 64), lacquer, s, [1.95, 1.38, -.35]);
+    [[-1.95, -.98, .35, .13], [-.65, -.22, -.35, .18], [.65, .5, .35, .25]].forEach(([x, y, z, r]) => mesh(new T.SphereGeometry(r, 48, 32), lacquer, s, [x, y, z]));
+  },
+  capsule(g) {
+    const c = new T.Group(); g.add(c); c.rotation.set(.25, 0, -.62);
+    const half = (m, y, flip) => { const pts = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI / 2; pts.push([Math.sin(a) * 1.25, -1.1 - Math.cos(a) * 1.25]); } pts.push([1.25, 0], [1.2, .05], [1.1, .05], [1.08, 0]); for (let i = 40; i >= 0; i--) { const a = i / 40 * Math.PI / 2; pts.push([Math.sin(a) * 1.08, -1.1 - Math.cos(a) * 1.08]); } mesh(lathe(pts), m, c, [0, y, 0], [flip ? Math.PI : 0, 0, 0]); };
+    half(chrome, -.62, false); half(black, .72, true);
+    mesh(disc(1.02, 1.9, .2), lacquer, c); for (const y of [-.28, 0, .28]) mesh(new T.TorusGeometry(1.03, .05, 20, 120), chrome, c, [0, y, 0], [Math.PI / 2, 0, 0]);
+  },
+  cubes(g) {
+    const c = new T.Group(); g.add(c); c.rotation.set(.5, -.7, 0);
+    const cube = (m, f, x, y, z) => { mesh(new RoundedBoxGeometry(1.7, 1.7, 1.7, 12, .2), m, c, [x, y, z]); mesh(mark(.46, .05), f, c, [x, y, z + .84]); mesh(mark(.46, .05), f, c, [x + .84, y, z], [0, Math.PI / 2, 0]); };
+    cube(black, copper, -.9, -.95, .2); cube(chrome, lacquer, .9, -.95, .2); cube(lacquer, chrome, 0, .8, .2);
+  },
+};
+
+const out = document.createElement("canvas"); out.width = out.height = SIZE;
+for (const [name, build] of Object.entries(art)) {
+  const scene = new T.Scene(); scene.environment = env;
+  const key = new T.DirectionalLight("#fff4e8", 2.2); key.position.set(-5, 8, 7); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 7; key.shadow.bias = -.0006; key.shadow.normalBias = .03;
+  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); scene.add(key);
+  const g = new T.Group(); build(g); scene.add(g);
+  const cam = new T.PerspectiveCamera(26, 1, .1, 100); cam.position.set(0, .6, 15.2); cam.lookAt(0, 0, 0);
+  gl.render(scene, cam);
+  const x = out.getContext("2d"); x.clearRect(0, 0, SIZE, SIZE); x.imageSmoothingQuality = "high"; x.drawImage(gl.domElement, 0, 0, SIZE, SIZE);
+  await fetch(`/save/${name}`, { method: "POST", body: await new Promise((r) => out.toBlob(r, "image/webp", .9)) });
+}
+await fetch("/done", { method: "POST" });
+</script>
