@@ -7,6 +7,8 @@ import { Nav } from "@/components/Nav";
 import { PostCard } from "@/components/PostCard";
 import { POSTS, findPost, longDate, readTime } from "@/lib/posts";
 
+const SHARE_ALT = "Lumbra: the crypto wallet only you can open";
+
 type Props = { params: Promise<{ slug: string }> };
 
 export const generateStaticParams = () => POSTS.map(({ slug }) => ({ slug }));
@@ -17,7 +19,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: post.title,
     description: post.summary,
-    openGraph: { type: "article", title: post.title, description: post.summary, publishedTime: post.date },
+    // Setting openGraph here replaces the one from the layout, so the share image is named again.
+    openGraph: {
+      type: "article",
+      siteName: "Lumbra",
+      title: post.title,
+      description: post.summary,
+      publishedTime: post.date,
+      images: { url: "/opengraph-image.png", width: 1200, height: 630, alt: SHARE_ALT },
+    },
   };
 }
 

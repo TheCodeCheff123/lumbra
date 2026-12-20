@@ -14,6 +14,10 @@ A self-custody crypto wallet for the browser, with a landing page. Built with Ne
     npm run build   # writes the finished site to out/
     npm start       # serves out/ at http://localhost:3012
 
+For a live site, build with its address, or link previews won't show the share image:
+
+    SITE_URL=https://your-domain.com npm run build
+
 `out/` is plain HTML, CSS and JavaScript, so any static host can serve it: use `npm run build` as the
 build command and `out` as the publish folder. It expects to sit at the root of a domain, and it needs
 a web server, so opening `index.html` directly won't work.
@@ -23,6 +27,9 @@ in `components/Snapshots.tsx`, are drawn copies of the wallet with example data,
 
 The 3D artwork in `public/art` is original. It is modelled in `studio/scene.html` and rendered with
 `npm run art`, which needs Google Chrome.
+
+`npm run share` remakes the favicon, Apple touch icon and share image in `app/` from `app/icon.svg` and
+`studio/share.html`.
 
 ## How keys are handled
 
